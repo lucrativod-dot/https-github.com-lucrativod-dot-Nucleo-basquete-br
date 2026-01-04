@@ -20,17 +20,21 @@ import VisionBoard from './components/VisionBoard';
 import MatchPlay from './components/MatchPlay';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import AvatarCreator from './components/AvatarCreator';
+import SplashScreen from './components/SplashScreen';
 
 const App = () => {
-  const [currentView, setCurrentView] = useState<View>(View.LOGIN);
+  // Inicializa com SPLASH
+  const [currentView, setCurrentView] = useState<View>(View.SPLASH);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [theme, setTheme] = useState<ThemeType>('dark');
+  const [splashFinished, setSplashFinished] = useState(false);
 
   useEffect(() => {
     document.body.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Auth Initialization
   useEffect(() => {
     const initAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -48,16 +52,17 @@ const App = () => {
         await fetchUserProfile(session.user.id);
       } else {
         setUser(null);
-        setCurrentView(View.LOGIN);
+        // Se o splash já acabou e o user deslogou, volta pro login. 
+        // Se ainda está no splash, deixa o splash terminar.
+        if (splashFinished) setCurrentView(View.LOGIN);
         setLoading(false);
       }
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [splashFinished]); // Dependência adicionada para garantir transição correta
 
   const handleTestLogin = () => {
-    // RESET: Simulação de Primeiro Uso / Usuário Novo
     setUser({
       id: 'new-user-test-id',
       name: 'Visitante',
@@ -76,7 +81,7 @@ const App = () => {
         genjutsu: 10,
         dojutsu: 10
       },
-      avatarSpecs: undefined // Força a criação do avatar
+      avatarSpecs: undefined
     });
     setCurrentView(View.LOBBY);
   };
@@ -109,12 +114,8 @@ const App = () => {
             genjutsu: 50,
             dojutsu: 50
           },
-          avatarSpecs: data.avatar_specs || undefined // Carrega as specs salvas
+          avatarSpecs: data.avatar_specs || undefined
         });
-        
-        if (currentView === View.LOGIN || currentView === View.SIGNUP) {
-          setCurrentView(View.LOBBY);
-        }
       }
     } catch (e) {
       console.error(e);
@@ -123,17 +124,31 @@ const App = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="h-screen w-full flex items-center justify-center theme-bg">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 theme-primary-text"></div>
-      </div>
-    );
-  }
+  // Função chamada quando a animação da Splash termina
+  const handleSplashFinish = () => {
+    setSplashFinished(true);
+    // Se o usuário já foi carregado (cache), vai direto pro Lobby
+    if (user) {
+      setCurrentView(View.LOBBY);
+    } else {
+      setCurrentView(View.LOGIN);
+    }
+  };
 
   const renderView = () => {
+    // Priority View: Splash
+    if (currentView === View.SPLASH) {
+      return <SplashScreen onFinish={handleSplashFinish} />;
+    }
+
+    if (loading && !splashFinished) {
+        // Mantém vazio ou splash enquanto carrega auth inicial
+        return null; 
+    }
+
     if (!user) {
       if (currentView === View.SIGNUP) return <Signup onComplete={() => setCurrentView(View.LOBBY)} goBack={() => setCurrentView(View.LOGIN)} />;
+      // Default to Login if not authenticated and not in Signup
       return <Login setView={setCurrentView} onTestLogin={handleTestLogin} />;
     }
 
@@ -147,7 +162,7 @@ const App = () => {
       case View.TRYOUTS: return <Tryouts goBack={() => setCurrentView(View.LOBBY)} />;
       case View.VISION_BOARD: return <VisionBoard goBack={() => setCurrentView(View.LOBBY)} />;
       case View.MATCH_PLAY: return <MatchPlay goBack={() => setCurrentView(View.LOBBY)} user={user} />;
-      case View.PROFILE: return <Profile user={user} onLogout={() => setUser(null)} setView={setCurrentView} />;
+      case View.PROFILE: return <Profile user={user} onLogout={() => { setUser(null); setCurrentView(View.LOGIN); }} setView={setCurrentView} />;
       case View.SETTINGS: return <Settings user={user} onUpdate={() => fetchUserProfile(user.id)} goBack={() => setCurrentView(View.PROFILE)} />;
       case View.COMMUNITY: return <Community goBack={() => setCurrentView(View.LOBBY)} />;
       case View.AVATAR_CREATOR: return <AvatarCreator user={user} goBack={() => setCurrentView(View.LOBBY)} onUpdate={() => fetchUserProfile(user.id)} />;
@@ -159,11 +174,11 @@ const App = () => {
     <div className="h-screen flex flex-col theme-bg theme-text overflow-hidden">
       <main className="flex-1 overflow-hidden relative">
         {renderView()}
-        {user && currentView !== View.TRAINING && currentView !== View.AVATAR_CREATOR && (
+        {user && currentView !== View.TRAINING && currentView !== View.AVATAR_CREATOR && currentView !== View.SPLASH && (
           <ThemeSwitcher current={theme} onChange={setTheme} />
         )}
       </main>
-      {user && currentView !== View.TRAINING && currentView !== View.AVATAR_CREATOR && (
+      {user && currentView !== View.TRAINING && currentView !== View.AVATAR_CREATOR && currentView !== View.SPLASH && (
         <NavBar currentView={currentView} setView={setCurrentView} />
       )}
     </div>

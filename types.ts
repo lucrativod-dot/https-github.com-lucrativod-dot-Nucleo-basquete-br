@@ -1,5 +1,6 @@
 
 export enum View {
+  SPLASH = 'SPLASH',
   LOGIN = 'LOGIN',
   SIGNUP = 'SIGNUP',
   LOBBY = 'LOBBY',
